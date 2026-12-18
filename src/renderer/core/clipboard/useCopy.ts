@@ -45,7 +45,8 @@ export const useCopy = () => {
       return
     }
     const canvas = canvasStore.canvas
-    if (canvas?.selectedItems) {
+    // Nothing selected: leave the event to the browser, keeping the clipboard.
+    if (canvas?.selectedItems.size) {
       const copy = copyToCanvasClipboard(canvas)
       const { serialized, stored } = copy
       if (serialized === undefined) {
