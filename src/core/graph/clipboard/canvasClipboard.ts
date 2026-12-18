@@ -12,6 +12,7 @@ import {
   writeClipboardStorage
 } from './clipboardStorage'
 import { insertItems, serializeItems } from './graphTransfer'
+import { withValidSubgraphSlotIds } from './subgraphSlotIds'
 import type { InsertOptions, InsertResult } from './graphTransfer'
 
 let currentCopy:
@@ -107,7 +108,7 @@ export function pasteFromCanvasClipboard(
     }
   }
 
-  const items = zClipboardItems.safeParse(payload)
+  const items = zClipboardItems.safeParse(withValidSubgraphSlotIds(payload))
   if (!items.success) {
     reportError(items.error, {
       errorType: 'error_reading_clipboard_storage',

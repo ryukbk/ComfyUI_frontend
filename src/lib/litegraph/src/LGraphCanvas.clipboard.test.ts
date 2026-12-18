@@ -1179,3 +1179,95 @@ describe('paste-time createNode layout snapshot ordering', () => {
     })
   })
 })
+
+describe('subgraph slot ids that are not GUIDs', () => {
+  const carrierType = 'test/slot-id-carrier'
+  const isGuid = (value: unknown) =>
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      String(value)
+    )
+
+  /** A subgraph as a loaded workflow can hold it: slot ids that are not GUIDs. */
+  function createLegacySlotSubgraph(subgraphId: string): ExportedSubgraph {
+    const slotId = (n: number) => `${subgraphId.slice(0, -3)}-0${n}`
+    return {
+      id: subgraphId,
+      version: 1,
+      revision: 0,
+      state: {
+        lastNodeId: 10,
+        lastLinkId: 2,
+        lastGroupId: 0,
+        lastRerouteId: 0
+      },
+      config: {},
+      name: 'Legacy Slot Subgraph',
+      inputNode: { id: SUBGRAPH_INPUT_ID, bounding: [0, 0, 10, 10] },
+      outputNode: { id: SUBGRAPH_OUTPUT_ID, bounding: [300, 0, 10, 10] },
+      inputs: [{ id: slotId(1), name: 'value', type: '*', linkIds: [1] }],
+      outputs: [{ id: slotId(2), name: 'result', type: '*', linkIds: [2] }],
+      widgets: [],
+      nodes: [createSerializedNode(10, carrierType)],
+      links: [
+        {
+          id: 1,
+          type: '*',
+          origin_id: SUBGRAPH_INPUT_ID,
+          origin_slot: 0,
+          target_id: 10,
+          target_slot: 0
+        },
+        {
+          id: 2,
+          type: '*',
+          origin_id: 10,
+          origin_slot: 0,
+          target_id: SUBGRAPH_OUTPUT_ID,
+          target_slot: 0
+        }
+      ],
+      reroutes: [],
+      groups: []
+    }
+  }
+
+  it('copies and pastes the subgraph node, giving the copy GUID slot ids', () => {
+    registerClipboardNodeType(carrierType)
+    const rootGraph = new LGraph()
+    onTestFinished(enableSubgraphNodeCreation(rootGraph))
+    onTestFinished(() => localStorage.removeItem(CANVAS_CLIPBOARD_KEY))
+    const canvas = createCanvas(rootGraph)
+    const subgraphId = createUuidv4()
+    const subgraph = rootGraph.createSubgraph(
+      createLegacySlotSubgraph(subgraphId)
+    )
+    const host = LiteGraph.createNode(subgraphId)
+    if (!host) throw new Error('Expected subgraph node type to be registered')
+    rootGraph.add(host)
+    const legacyIds = [...subgraph.inputs, ...subgraph.outputs].map((s) => s.id)
+    expect(legacyIds.some(isGuid)).toBe(false)
+
+    canvas.copyToClipboard([host])
+    const pasted = canvas._pasteFromClipboard()
+
+    const copy = pasted?.created.find(
+      (item): item is SubgraphNode => item instanceof SubgraphNode
+    )
+    expect(copy).toBeDefined()
+    expect(copy?.subgraph).not.toBe(subgraph)
+    const slots = [
+      ...(copy?.subgraph.inputs ?? []),
+      ...(copy?.subgraph.outputs ?? [])
+    ]
+    expect(slots.map((s) => s.name)).toEqual(['value', 'result'])
+    expect(slots.every((s) => isGuid(s.id))).toBe(true)
+    expect(copy?.subgraph.inputs[0].linkIds).toHaveLength(1)
+    expect(copy?.subgraph.outputs[0].linkIds).toHaveLength(1)
+    expect(copy?.inputs.map((input) => input.name)).toEqual(['value'])
+    expect(copy?.outputs.map((output) => output.name)).toEqual(['result'])
+    // the original keeps its ids
+    expect([...subgraph.inputs, ...subgraph.outputs].map((s) => s.id)).toEqual(
+      legacyIds
+    )
+  })
+})

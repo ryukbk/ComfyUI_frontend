@@ -37,6 +37,7 @@ import { createNode } from '@/utils/createNode'
 import { shouldIgnoreCopyPaste } from './clipboardTarget'
 import { cloneDataTransfer, usePaste as usePasteImpl } from './usePaste'
 import { useGraphClipboard } from './useGraphClipboard'
+import { createTestSubgraphData } from '@/lib/litegraph/src/subgraph/__fixtures__/subgraphHelpers'
 import {
   pasteAudioNode,
   pasteAudioNodes,
@@ -800,6 +801,7 @@ describe('usePaste', () => {
       subgraphs: []
     }
     vi.mocked(serializeItems).mockReturnValue(copiedItems(data))
+    mockCanvas.selectedItems.add(createMockNode())
     scope.run(useGraphClipboard)
     const clipboardData = new DataTransfer()
     document.dispatchEvent(new ClipboardEvent('copy', { clipboardData }))
@@ -842,6 +844,57 @@ describe('usePaste', () => {
         expect.any(Object)
       )
     })
+  })
+
+  it('accepts a copied subgraph whose slot ids are not GUIDs, with new slot ids', async () => {
+    const subgraphId = '8f3d6a52-1c47-4e0b-b9d2-5a6e7c1f0d93'
+    const data = {
+      nodes: [],
+      subgraphs: [
+        createTestSubgraphData({
+          id: subgraphId,
+          inputs: [
+            {
+              id: '8f3d6a52-1c47-4e0b-b9d2-5a6e7c1f0-01',
+              name: 'images',
+              type: 'IMAGE',
+              linkIds: []
+            }
+          ],
+          outputs: [
+            {
+              id: '8f3d6a52-1c47-4e0b-b9d2-5a6e7c1f0-02',
+              name: 'images',
+              type: 'IMAGE',
+              linkIds: []
+            }
+          ]
+        })
+      ]
+    }
+
+    usePaste()
+    const dataTransfer = new DataTransfer()
+    dataTransfer.setData('text/html', clipboardHtml(data))
+    document.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData: dataTransfer })
+    )
+
+    await vi.waitFor(() => expect(insertItems).toHaveBeenCalled())
+    const items = vi.mocked(insertItems).mock.calls[0][1]
+    const [subgraph] = items.subgraphs ?? []
+    expect(subgraph.id).toBe(subgraphId)
+    const ids = [...(subgraph.inputs ?? []), ...(subgraph.outputs ?? [])].map(
+      (s) => s.id
+    )
+    expect(ids).toHaveLength(2)
+    for (const id of ids)
+      expect(id).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+      )
+    expect(useToast().toasts).not.toContainEqual(
+      expect.objectContaining({ kind: 'error' })
+    )
   })
 
   it('does not treat metadata embedded in arbitrary HTML as a Comfy clipboard', async () => {

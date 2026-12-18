@@ -166,6 +166,29 @@ describe('useCopy', () => {
     )
   })
 
+  it('leaves a copy with nothing selected to the browser, keeping both clipboards', () => {
+    useCanvasStore().canvas = fromPartial<LGraphCanvas>({
+      selectedItems: new Set()
+    })
+    localStorage.setItem(CANVAS_CLIPBOARD_KEY, '{"nodes":[]}')
+    onTestFinished(() => localStorage.removeItem(CANVAS_CLIPBOARD_KEY))
+    const data = new DataTransfer()
+    data.setData('text/plain', 'previous clipboard')
+    const event = new ClipboardEvent('copy', {
+      clipboardData: data,
+      cancelable: true
+    })
+
+    document.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(false)
+    expect(serializeItems).not.toHaveBeenCalled()
+    expect(data.getData('text/html')).toBe('')
+    expect(data.getData('text/plain')).toBe('previous clipboard')
+    expect(localStorage.getItem(CANVAS_CLIPBOARD_KEY)).toBe('{"nodes":[]}')
+    expect(useToast().toasts).toEqual([])
+  })
+
   it('keeps a cache-only copy successful when system clipboard data is missing', () => {
     document.dispatchEvent(new ClipboardEvent('copy'))
 
